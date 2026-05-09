@@ -1,0 +1,88 @@
+#include <MFRC522.h> 
+#include <SPI.h> 
+
+#define RESET_PIN 9 
+#define SS_PIN 10 
+
+MFRC522 rfid(SS_PIN, RESET_PIN); 
+
+
+struct Kart {
+  byte id[4];     
+  bool girisYapildi; 
+  String isim;      
+};
+
+
+Kart authorizedCards[] = {
+  {{15, 40, 164, 252}, false, "Talha Gurun Kaleci Antrenoru"}, 
+  {{111, 129, 116, 167}, false, "Samet Yerseven Pro Uye"},
+  {{207, 153, 106, 21}, false, "Ece Kilinc Yuzme Antrenoru"},
+  {{175, 46, 229, 205}, false, "Ece Uzel Basketbol Bakim Gorevlisi"}  
+};
+
+int totalCards = sizeof(authorizedCards) / sizeof(authorizedCards[0]); 
+
+void setup() {
+  Serial.begin(9600);  
+  SPI.begin();         
+  rfid.PCD_Init();
+  Serial.println("RFID Okuyucu Hazir");
+}
+
+void loop() {
+  
+  if (!rfid.PICC_IsNewCardPresent()) 
+    return;
+
+  
+  if (!rfid.PICC_ReadCardSerial())  
+    return;
+
+  int cardIndex = findCardIndex(rfid.uid.uidByte);  
+  if (cardIndex != -1) { 
+    if (authorizedCards[cardIndex].girisYapildi) {
+      
+      Serial.print(authorizedCards[cardIndex].isim);
+      Serial.println(" Cikis Yapti");
+      ekranaYazdir(); 
+      authorizedCards[cardIndex].girisYapildi = false;
+    } else {
+      
+      Serial.print(authorizedCards[cardIndex].isim);
+      Serial.println(" Giris Yapti");
+      ekranaYazdir(); 
+      authorizedCards[cardIndex].girisYapildi = true; 
+    }
+  } else {
+    Serial.println("Yetkisiz Kart!");
+    ekranaYazdir();
+  }
+
+  
+  rfid.PICC_HaltA(); 
+}
+
+int findCardIndex(byte *uid) {  
+  for (int i = 0; i < totalCards; i++) {
+    bool match = true;
+    for (int j = 0; j < 4; j++) {
+      if (authorizedCards[i].id[j] != uid[j]) {
+        match = false;
+        break;
+      }
+    }
+    if (match)
+      return i;
+  }
+  return -1;
+}
+
+void ekranaYazdir() {
+  Serial.print("Uye ID: ");
+  for (int i = 0; i < 4; i++) {
+    Serial.print(rfid.uid.uidByte[i], DEC);
+    Serial.print(" ");
+  }
+  Serial.println();
+}
